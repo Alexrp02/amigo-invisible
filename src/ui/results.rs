@@ -38,6 +38,15 @@ pub fn results_page(links: &[PlayerLinkView]) -> Html {
                                     data-nombre=(link.player_name)
                                     aria-label=(button_label)
                                 {
+                                    svg
+                                        class="jugador-fondo"
+                                        viewBox="0 0 160 100"
+                                        preserveAspectRatio="none"
+                                        aria-hidden="true"
+                                        focusable="false"
+                                    {
+                                        path d="" {}
+                                    }
                                     span class="jugador-nombre" { (link.player_name) }
                                     span class="jugador-indicador" aria-hidden="true" {
                                         "Copiar enlace"

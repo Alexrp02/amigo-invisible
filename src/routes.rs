@@ -291,6 +291,7 @@ mod tests {
             results_html.contains("Toca el nombre de una persona para copiar su enlace.")
         );
         assert!(results_html.contains("class=\"rejilla-jugadores\""));
+        assert!(results_html.contains("class=\"jugador-fondo\""));
         let tokens = extract_tokens(&results_html);
         assert_eq!(tokens.len(), names.len());
 
