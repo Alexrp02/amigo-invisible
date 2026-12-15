@@ -24,6 +24,10 @@ html {
 }
 
 body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
   background: var(--fondo);
   color: var(--tinta);
@@ -63,6 +67,7 @@ button:disabled {
 }
 
 .cabecera {
+  width: 100%;
   max-width: 44rem;
   margin: 0 auto;
   padding: 1.25rem 1.25rem 0;
@@ -94,9 +99,50 @@ button:disabled {
 }
 
 .contenido {
+  flex: 1 0 auto;
+  width: 100%;
   max-width: 44rem;
   margin: 0 auto;
-  padding: 2.5rem 1.25rem 4rem;
+  padding: 2.5rem 1.25rem 2.5rem;
+}
+
+.pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  width: 100%;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0.5rem 1.25rem 1.5rem;
+  color: var(--tinta-suave);
+  font-size: 0.85rem;
+}
+
+.pie p {
+  margin: 0;
+}
+
+.pie-enlace {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -0.75rem;
+  border-radius: var(--radio);
+  color: var(--tinta-suave);
+}
+
+.pie-enlace:hover {
+  color: var(--acento);
+}
+
+.pie-enlace svg {
+  display: block;
+  width: 20px;
+  height: 20px;
 }
 
 h1 {
@@ -470,7 +516,11 @@ input[type="text"]:hover {
 
   .contenido {
     padding-top: 1.75rem;
-    padding-bottom: 3rem;
+    padding-bottom: 2rem;
+  }
+
+  .pie {
+    padding-bottom: 1.25rem;
   }
 
   .entradilla {

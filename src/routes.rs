@@ -418,6 +418,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn pages_include_footer_with_author_and_repository_link() {
+        let app = test_app(None).await;
+
+        let response = app.oneshot(get_request("/")).await.expect("response");
+        assert_eq!(response.status(), StatusCode::OK);
+        let html = body_text(response).await;
+        assert!(html.contains("<footer class=\"pie\">"));
+        assert!(html.contains("© 2026 Alejandro Ramos Peña"));
+        assert!(html.contains("href=\"https://github.com/Alexrp02/amigo-invisible\""));
+        assert!(html.contains("aria-label=\"Código en GitHub\""));
+    }
+
+    #[tokio::test]
     async fn static_assets_are_served_with_their_content_types() {
         let app = test_app(None).await;
 
