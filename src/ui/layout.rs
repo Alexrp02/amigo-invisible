@@ -7,6 +7,9 @@ pub fn page(title: &str, content: Html) -> Html {
             head {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
+                meta
+                    name="description"
+                    content="Sorteo de amigo invisible online: escribe los nombres, evita las parejas que no pueden coincidir y comparte un enlace privado con cada persona, sin dar ningún dato personal!";
                 title { (title) }
                 link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Ccircle%20cx='16'%20cy='16'%20r='11'%20fill='%23b42318'/%3E%3C/svg%3E";
                 link rel="stylesheet" href="/estaticos/estilo.css";

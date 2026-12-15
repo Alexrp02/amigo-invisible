@@ -7,6 +7,7 @@ const STYLESHEET: &str = include_str!("../../static/estilo.css");
 const SCRIPT: &str = include_str!("../../static/app.js");
 const RESTRICTIONS_SCRIPT: &str = include_str!("../../static/restricciones.js");
 const HTMX_SCRIPT: &str = include_str!("../../static/htmx.min.js");
+const ROBOTS_TXT: &str = include_str!("../../static/robots.txt");
 
 pub(super) async fn stylesheet() -> Response {
     static_asset(STYLESHEET, "text/css; charset=utf-8")
@@ -22,6 +23,10 @@ pub(super) async fn restrictions_script() -> Response {
 
 pub(super) async fn htmx_script() -> Response {
     static_asset(HTMX_SCRIPT, "text/javascript; charset=utf-8")
+}
+
+pub(super) async fn robots_txt() -> Response {
+    static_asset(ROBOTS_TXT, "text/plain; charset=utf-8")
 }
 
 pub(super) async fn not_found() -> impl IntoResponse {

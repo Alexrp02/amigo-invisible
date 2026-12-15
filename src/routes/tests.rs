@@ -446,3 +446,21 @@ async fn static_assets_are_served_with_their_content_types() {
         Some(&HeaderValue::from_static("text/javascript; charset=utf-8"))
     );
 }
+
+#[tokio::test]
+async fn robots_txt_disallows_crawling_private_pages() {
+    let app = test_app(None).await;
+
+    let response = app
+        .oneshot(get_request("/robots.txt"))
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get(header::CONTENT_TYPE),
+        Some(&HeaderValue::from_static("text/plain; charset=utf-8"))
+    );
+    let body = body_text(response).await;
+    assert!(body.contains("Disallow: /partida/"));
+    assert!(body.contains("Disallow: /regalo/"));
+}
