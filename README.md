@@ -22,6 +22,28 @@ Environment variables:
 cargo test
 ```
 
+## Deploy with Docker
+
+The `Dockerfile` builds a multi-stage image: dependencies are compiled in a cached layer, then the app is built and copied into a slim Debian runtime. The image runs as the non-root user `amigo` (UID/GID `10001`), listens on port `3000`, and uses `/data` as its working directory.
+
+```sh
+docker build -t amigo-invisible .
+docker run -d \
+  --name amigo-invisible \
+  -p 3000:3000 \
+  -v amigo-invisible-data:/data \
+  -e BASE_URL=https://amigo.example.com \
+  amigo-invisible
+```
+
+The SQLite database lives in the `/data` volume. The container must be able to write to it, so bind mounts need to be writable by UID/GID `10001`; a named volume handles ownership automatically.
+
+Runtime configuration:
+
+- `BIND_ADDR`: defaults to `0.0.0.0:3000` in the image.
+- `DATABASE_URL`: defaults to `sqlite://amigo-invisible.db`, resolved inside `/data`. Set it to another path inside the mounted volume if needed.
+- `BASE_URL`: optional public URL used in player links, for example `https://amigo.example.com`. When unset, links use the request's scheme and host, honoring `X-Forwarded-Proto` and `X-Forwarded-Host`.
+
 ## How it works
 
 - `POST /partidas` validates the names, draws the pairs, stores the game and the player tokens in SQLite, and redirects to the results page.
