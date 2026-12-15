@@ -521,10 +521,11 @@ mod tests {
         assert!(html.contains("id=\"restricciones-ocultas\""));
         assert!(html.contains("src=\"/estaticos/restricciones.js\""));
         assert!(html.contains("src=\"/estaticos/htmx.min.js\""));
-        assert!(html.contains("name=\"htmx-config\""));
-        assert!(html.contains("&quot;code&quot;:&quot;400&quot;,&quot;swap&quot;:true"));
+        assert!(!html.contains("htmx-config"));
         assert!(html.contains("hx-post=\"/partidas\""));
-        assert!(html.contains("hx-target=\"#aviso-sorteo\""));
+        assert!(html.contains("hx-status:400=\"target:#aviso-sorteo swap:innerHTML\""));
+        assert!(html.contains("hx-status:4xx=\"swap:none\""));
+        assert!(html.contains("hx-status:5xx=\"swap:none\""));
         assert!(html.contains("id=\"aviso-sorteo\""));
     }
 

@@ -147,8 +147,9 @@ pub fn home_page(view: &HomeView) -> Html {
                     method="post"
                     action="/partidas"
                     hx-post="/partidas"
-                    hx-target="#aviso-sorteo"
-                    hx-swap="innerHTML"
+                    hx-status:400="target:#aviso-sorteo swap:innerHTML"
+                    hx-status:4xx="swap:none"
+                    hx-status:5xx="swap:none"
                 {
                     div class="control-numero" {
                         label for="numero-jugadores" { "¿Cuántos juegan?" }
