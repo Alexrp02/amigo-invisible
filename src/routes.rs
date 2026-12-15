@@ -7,10 +7,10 @@ use axum::routing::{get, post};
 use maud::Html;
 use serde::Deserialize;
 use sqlx::SqlitePool;
-use uuid::Uuid;
 
 use crate::db::{self, NewPlayer};
 use crate::draw;
+use crate::ids::{AssignmentToken, GameId};
 use crate::ui::{self, GiftView, HomeView, PlayerLinkView};
 use crate::validation::validate_names;
 
@@ -84,13 +84,13 @@ async fn create_game(State(state): State<AppState>, body: Bytes) -> Response {
         }
     };
 
-    let game_id = Uuid::new_v4().to_string();
+    let game_id = GameId::generate();
     let players: Vec<NewPlayer> = draw::draw(&names)
         .into_iter()
         .map(|assignment| NewPlayer {
             name: assignment.player,
             target_name: assignment.target,
-            token: Uuid::new_v4().to_string(),
+            token: AssignmentToken::generate(),
         })
         .collect();
 
@@ -103,8 +103,11 @@ async fn create_game(State(state): State<AppState>, body: Bytes) -> Response {
 async fn game_page(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Path(game_id): Path<String>,
+    Path(raw_game_id): Path<String>,
 ) -> Result<Html, AppError> {
+    let Ok(game_id) = GameId::parse(&raw_game_id) else {
+        return Err(AppError::NotFound);
+    };
     let Some(links) = db::game_links(&state.pool, &game_id).await? else {
         return Err(AppError::NotFound);
     };
@@ -123,8 +126,11 @@ async fn game_page(
 
 async fn gift_page(
     State(state): State<AppState>,
-    Path(token): Path<String>,
+    Path(raw_token): Path<String>,
 ) -> Result<Html, AppError> {
+    let Ok(token) = AssignmentToken::parse(&raw_token) else {
+        return Err(AppError::NotFound);
+    };
     let Some(assignment) = db::assignment_by_token(&state.pool, &token).await? else {
         return Err(AppError::NotFound);
     };
@@ -278,8 +284,13 @@ mod tests {
 
         let names = ["Ana", "Beto", "Carla"];
         for name in names {
-            assert!(results_html.contains(&format!(">{name}</label>")));
+            assert!(results_html.contains(&format!("class=\"jugador-nombre\">{name}</span>")));
+            assert!(results_html.contains(&format!("aria-label=\"Copiar enlace de {name}\"")));
         }
+        assert!(
+            results_html.contains("Toca el nombre de una persona para copiar su enlace.")
+        );
+        assert!(results_html.contains("class=\"rejilla-jugadores\""));
         let tokens = extract_tokens(&results_html);
         assert_eq!(tokens.len(), names.len());
 
@@ -386,10 +397,19 @@ mod tests {
         );
 
         let response = app
+            .clone()
             .oneshot(get_request("/regalo/no-existe"))
             .await
             .expect("response");
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+        for uri in [
+            "/partida/00000000-0000-4000-8000-000000000000",
+            "/regalo/00000000-0000-4000-8000-000000000000",
+        ] {
+            let response = app.clone().oneshot(get_request(uri)).await.expect("response");
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        }
     }
 
     #[tokio::test]

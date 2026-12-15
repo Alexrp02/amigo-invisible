@@ -1,6 +1,6 @@
 (() => {
   setupPlayerForm();
-  setupCopyButtons();
+  setupPlayerTiles();
   setupLinkSelection();
 })();
 
@@ -114,91 +114,99 @@ function setupPlayerForm() {
   updateButtons(list.children.length);
 }
 
-function setupCopyButtons() {
-  const originalLabels = new WeakMap();
-  const resetTimers = new WeakMap();
+function setupPlayerTiles() {
+  const status = document.getElementById("estado-copia");
+  let activeTile = null;
+  let resetTimer = null;
+
+  function clearActiveTile() {
+    if (resetTimer !== null) {
+      window.clearTimeout(resetTimer);
+      resetTimer = null;
+    }
+    if (activeTile !== null) {
+      activeTile.classList.remove("esta-copiado");
+      const indicator = activeTile.querySelector(".jugador-indicador");
+      if (indicator instanceof HTMLElement) {
+        indicator.textContent = "Copiar enlace";
+      }
+      activeTile = null;
+    }
+    if (status !== null) {
+      status.textContent = "";
+    }
+  }
+
+  function showFallback(tile, name) {
+    const cell = tile.closest(".jugador-celda");
+    if (cell instanceof HTMLElement) {
+      cell.classList.add("esta-abierta");
+      const panel = cell.querySelector(".jugador-enlace");
+      if (panel instanceof HTMLElement) {
+        panel.hidden = false;
+      }
+      const input = cell.querySelector(".jugador-url");
+      if (input instanceof HTMLInputElement) {
+        input.focus();
+      }
+    }
+    if (status !== null) {
+      status.textContent = `No se pudo copiar el enlace de ${name}. Selecciónalo y cópialo a mano.`;
+    }
+  }
 
   document.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) {
       return;
     }
-    const button = event.target.closest(".boton-copiar");
-    if (!(button instanceof HTMLButtonElement)) {
+    const tile = event.target.closest(".jugador");
+    if (!(tile instanceof HTMLButtonElement)) {
       return;
     }
-    const url = button.dataset.url;
-    if (url === undefined || url === "") {
+    const url = tile.dataset.url;
+    const name = tile.dataset.nombre;
+    if (url === undefined || url === "" || name === undefined || name === "") {
       return;
     }
-
-    const original = originalLabels.get(button) ?? button.innerHTML;
-    originalLabels.set(button, original);
-    const statusId = button.getAttribute("aria-describedby");
-    const status = statusId === null ? null : document.getElementById(statusId);
 
     copyToClipboard(url).then((copied) => {
-      button.textContent = copied ? "Copiado" : "No se pudo copiar";
-      if (status !== null) {
-        status.textContent = copied
-          ? "Enlace copiado al portapapeles."
-          : "No se pudo copiar. Selecciona el enlace y cópialo a mano.";
+      clearActiveTile();
+      if (!copied) {
+        showFallback(tile, name);
+        return;
       }
 
-      const previousTimer = resetTimers.get(button);
-      if (previousTimer !== undefined) {
-        window.clearTimeout(previousTimer);
+      activeTile = tile;
+      tile.classList.add("esta-copiado");
+      const indicator = tile.querySelector(".jugador-indicador");
+      if (indicator instanceof HTMLElement) {
+        indicator.textContent = "Copiado";
       }
-      const timer = window.setTimeout(() => {
-        button.innerHTML = original;
-        if (status !== null) {
-          status.textContent = "";
-        }
-        originalLabels.delete(button);
-        resetTimers.delete(button);
-      }, 2500);
-      resetTimers.set(button, timer);
+      if (status !== null) {
+        status.textContent = `Enlace de ${name} copiado al portapapeles.`;
+      }
+      resetTimer = window.setTimeout(clearActiveTile, 2500);
     });
   });
 }
 
 async function copyToClipboard(text) {
-  if (navigator.clipboard !== undefined && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      return copyWithSelection(text);
-    }
+  if (navigator.clipboard === undefined) {
+    return false;
   }
-  return copyWithSelection(text);
-}
-
-function copyWithSelection(text) {
-  const textarea = document.createElement("textarea");
-  textarea.value = text;
-  textarea.setAttribute("readonly", "");
-  textarea.style.position = "fixed";
-  textarea.style.top = "0";
-  textarea.style.left = "0";
-  textarea.style.opacity = "0";
-  document.body.append(textarea);
-  textarea.select();
-
-  let copied = false;
   try {
-    copied = document.execCommand("copy");
+    await navigator.clipboard.writeText(text);
+    return true;
   } catch {
-    copied = false;
+    return false;
   }
-  textarea.remove();
-  return copied;
 }
 
 function setupLinkSelection() {
   document.addEventListener("focusin", (event) => {
     if (
       event.target instanceof HTMLInputElement &&
-      event.target.classList.contains("jugador-enlace")
+      event.target.classList.contains("jugador-url")
     ) {
       event.target.select();
     }
