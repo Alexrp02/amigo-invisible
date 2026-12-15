@@ -197,33 +197,24 @@ function setupPlayerTiles() {
 }
 
 function setupTileWaves() {
-  const records = [];
   const recordsByCell = new Map();
 
   for (const cell of document.querySelectorAll(".jugador-celda")) {
-    const tile = cell.querySelector(".jugador");
+    const svg = cell.querySelector(".jugador-fondo");
     const path = cell.querySelector(".jugador-fondo path");
-    if (!(tile instanceof HTMLButtonElement) || !(path instanceof SVGPathElement)) {
+    if (!(svg instanceof SVGSVGElement) || !(path instanceof SVGPathElement)) {
       continue;
     }
-    const url = tile.dataset.url;
-    if (url === undefined || url === "") {
+    const config = readWaveConfig(svg);
+    if (config === null) {
       continue;
     }
-    const token = url.slice(url.lastIndexOf("/") + 1);
-    const record = { path, config: createWaveConfig(token) };
-    records.push(record);
-    recordsByCell.set(cell, record);
+    recordsByCell.set(cell, { path, config });
   }
 
-  if (records.length === 0) {
+  if (recordsByCell.size === 0) {
     return;
   }
-
-  for (const record of records) {
-    drawTileWave(record, 0);
-  }
-  document.documentElement.classList.add("con-formas");
 
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduceMotion) {
@@ -279,36 +270,18 @@ function setupTileWaves() {
   }
 }
 
-function createWaveConfig(seedText) {
-  const random = createSeededRandom(seedFromText(seedText));
-  return {
-    waveCount: 4 + Math.floor(random() * 3),
-    amplitude: 2.4 + random() * 1.4,
-    cornerRadius: 16 + random() * 8,
-    phase: random() * Math.PI * 2,
-    secondaryPhase: random() * Math.PI * 2,
-    speed: (1.1 + random() * 0.7) * (random() < 0.5 ? -1 : 1),
-  };
-}
-
-function seedFromText(text) {
-  let hash = 2_166_136_261;
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
-    hash = Math.imul(hash, 16_777_619);
+function readWaveConfig(svg) {
+  const waveCount = Number(svg.dataset.waveCount);
+  const amplitude = Number(svg.dataset.amplitude);
+  const cornerRadius = Number(svg.dataset.cornerRadius);
+  const phase = Number(svg.dataset.phase);
+  const secondaryPhase = Number(svg.dataset.secondaryPhase);
+  const speed = Number(svg.dataset.speed);
+  const values = [waveCount, amplitude, cornerRadius, phase, secondaryPhase, speed];
+  if (!values.every((value) => Number.isFinite(value))) {
+    return null;
   }
-  return hash >>> 0;
-}
-
-function createSeededRandom(seed) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 1_831_568_933) >>> 0;
-    let mixed = state;
-    mixed = Math.imul(mixed ^ (mixed >>> 15), mixed | 1);
-    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
-  };
+  return { waveCount, amplitude, cornerRadius, phase, secondaryPhase, speed };
 }
 
 function drawTileWave(record, elapsed) {

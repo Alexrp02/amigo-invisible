@@ -1,10 +1,13 @@
 use maud::{Html, html};
 
+use crate::ids::AssignmentToken;
 use crate::ui::layout::page;
+use crate::ui::waves::TileWave;
 
 pub struct PlayerLinkView {
     pub player_name: String,
     pub url: String,
+    pub token: AssignmentToken,
 }
 
 pub fn results_page(links: &[PlayerLinkView]) -> Html {
@@ -30,6 +33,7 @@ pub fn results_page(links: &[PlayerLinkView]) -> Html {
                         @for link in links {
                             @let button_label = format!("Copiar enlace de {}", link.player_name);
                             @let input_label = format!("Enlace de {}", link.player_name);
+                            @let wave = TileWave::for_token(&link.token);
                             li class="jugador-celda" {
                                 button
                                     type="button"
@@ -44,8 +48,14 @@ pub fn results_page(links: &[PlayerLinkView]) -> Html {
                                         preserveAspectRatio="none"
                                         aria-hidden="true"
                                         focusable="false"
+                                        data-wave-count=(wave.wave_count)
+                                        data-amplitude=(wave.amplitude)
+                                        data-corner-radius=(wave.corner_radius)
+                                        data-phase=(wave.phase)
+                                        data-secondary-phase=(wave.secondary_phase)
+                                        data-speed=(wave.speed)
                                     {
-                                        path d="" {}
+                                        path d=(wave.path(0.0)) {}
                                     }
                                     span class="jugador-nombre" { (link.player_name) }
                                     span class="jugador-indicador" aria-hidden="true" {

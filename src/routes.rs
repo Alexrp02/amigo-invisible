@@ -118,6 +118,7 @@ async fn game_page(
         .map(|link| PlayerLinkView {
             player_name: link.player_name,
             url: format!("{base_url}/regalo/{}", link.token),
+            token: link.token,
         })
         .collect();
 
@@ -292,6 +293,7 @@ mod tests {
         );
         assert!(results_html.contains("class=\"rejilla-jugadores\""));
         assert!(results_html.contains("class=\"jugador-fondo\""));
+        assert!(results_html.contains("data-wave-count="));
         let tokens = extract_tokens(&results_html);
         assert_eq!(tokens.len(), names.len());
 

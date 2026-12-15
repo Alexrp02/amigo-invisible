@@ -3,6 +3,7 @@ mod gift;
 mod home;
 mod layout;
 mod results;
+mod waves;
 
 pub use error::{error_page, not_found_page};
 pub use gift::{gift_page, GiftView};
