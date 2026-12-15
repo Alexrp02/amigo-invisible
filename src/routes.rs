@@ -1,21 +1,22 @@
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use maud::Html;
-use serde::Deserialize;
 use sqlx::SqlitePool;
 
 use crate::db::{self, NewPlayer};
 use crate::draw;
 use crate::ids::{AssignmentToken, GameId};
 use crate::ui::{self, GiftView, HomeView, PlayerLinkView};
-use crate::validation::validate_names;
+use crate::validation::{validate_names, validate_restrictions};
 
 const STYLESHEET: &str = include_str!("../static/estilo.css");
 const SCRIPT: &str = include_str!("../static/app.js");
+const RESTRICTIONS_SCRIPT: &str = include_str!("../static/restricciones.js");
+const HTMX_SCRIPT: &str = include_str!("../static/htmx.min.js");
 
 #[derive(Clone)]
 pub struct AppState {
@@ -51,41 +52,70 @@ pub fn router(state: AppState) -> Router {
         .route("/regalo/{token}", get(gift_page))
         .route("/estaticos/estilo.css", get(stylesheet))
         .route("/estaticos/app.js", get(script))
+        .route("/estaticos/restricciones.js", get(restrictions_script))
+        .route("/estaticos/htmx.min.js", get(htmx_script))
         .fallback(not_found)
         .with_state(state)
 }
 
-#[derive(Deserialize)]
-struct CreateGameForm {
-    #[serde(default, rename = "nombre")]
+struct RawCreateGameForm {
     nombres: Vec<String>,
+    restricciones: Vec<(String, String)>,
 }
 
 async fn home() -> Html {
     ui::home_page(&HomeView::initial())
 }
 
-async fn create_game(State(state): State<AppState>, body: Bytes) -> Response {
-    let form = match serde_html_form::from_bytes::<CreateGameForm>(&body) {
+async fn create_game(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
+    let is_htmx = htmx_requested(&headers);
+
+    let form = match parse_create_game_form(&body) {
         Ok(form) => form,
         Err(_) => {
-            let view = HomeView::initial_with_error(
-                "No pudimos leer el formulario. Inténtalo de nuevo.",
-            );
-            return (StatusCode::BAD_REQUEST, ui::home_page(&view)).into_response();
+            let message = "No pudimos leer el formulario. Inténtalo de nuevo.";
+            let view = HomeView::initial_with_error(message);
+            return error_response(is_htmx, view, message);
         }
     };
 
     let names = match validate_names(&form.nombres) {
         Ok(names) => names,
         Err(error) => {
-            let view = HomeView::after_error(&form.nombres, error.message());
-            return (StatusCode::BAD_REQUEST, ui::home_page(&view)).into_response();
+            let restrictions = lenient_restrictions(&form.nombres, &form.restricciones);
+            let view = HomeView::after_error_with_restrictions(
+                &form.nombres,
+                restrictions,
+                error.message(),
+            );
+            return error_response(is_htmx, view, error.message());
+        }
+    };
+
+    let restrictions = match validate_restrictions(&names, &form.restricciones) {
+        Ok(restrictions) => restrictions,
+        Err(error) => {
+            let preserved = lenient_restrictions(&form.nombres, &form.restricciones);
+            let view =
+                HomeView::after_error_with_restrictions(&form.nombres, preserved, error.message());
+            return error_response(is_htmx, view, error.message());
+        }
+    };
+
+    let assignments = match draw::draw(&names, &restrictions) {
+        Ok(assignments) => assignments,
+        Err(error) => {
+            let view = HomeView::after_error_with_restrictions(
+                &form.nombres,
+                restrictions.as_slice().to_vec(),
+                error.message(),
+            );
+            return error_response(is_htmx, view, error.message());
         }
     };
 
     let game_id = GameId::generate();
-    let players: Vec<NewPlayer> = draw::draw(&names)
+    let players: Vec<NewPlayer> = assignments
         .into_iter()
         .map(|assignment| NewPlayer {
             name: assignment.player,
@@ -95,9 +125,89 @@ async fn create_game(State(state): State<AppState>, body: Bytes) -> Response {
         .collect();
 
     match db::create_game(&state.pool, &game_id, &players).await {
-        Ok(()) => Redirect::to(&format!("/partida/{game_id}")).into_response(),
+        Ok(()) => {
+            let location = format!("/partida/{game_id}");
+            if is_htmx {
+                htmx_redirect(&location)
+            } else {
+                Redirect::to(&location).into_response()
+            }
+        }
         Err(error) => AppError::from(error).into_response(),
     }
+}
+
+fn htmx_requested(headers: &HeaderMap) -> bool {
+    first_header_value(headers, "hx-request")
+        .is_some_and(|value| value.eq_ignore_ascii_case("true"))
+}
+
+fn error_response(is_htmx: bool, view: HomeView, message: &str) -> Response {
+    if is_htmx {
+        (StatusCode::OK, ui::error_banner(message)).into_response()
+    } else {
+        (StatusCode::BAD_REQUEST, ui::home_page(&view)).into_response()
+    }
+}
+
+fn htmx_redirect(location: &str) -> Response {
+    let mut response = StatusCode::OK.into_response();
+    if let Ok(value) = HeaderValue::from_str(location) {
+        response
+            .headers_mut()
+            .insert(HeaderName::from_static("hx-redirect"), value);
+    }
+    response
+}
+
+fn parse_create_game_form(body: &[u8]) -> Result<RawCreateGameForm, ()> {
+    let pairs = serde_html_form::from_bytes::<Vec<(String, String)>>(body).map_err(|_| ())?;
+    let mut nombres = Vec::new();
+    let mut restricciones = Vec::new();
+
+    for (key, value) in pairs {
+        if key == "nombre" {
+            nombres.push(value);
+        } else if let Some(source) = key.strip_prefix("prohibido_") {
+            restricciones.push((source.to_owned(), value));
+        }
+    }
+
+    Ok(RawCreateGameForm {
+        nombres,
+        restricciones,
+    })
+}
+
+fn lenient_restrictions(names: &[String], raw: &[(String, String)]) -> Vec<(usize, usize)> {
+    let trimmed: Vec<&str> = names.iter().map(|name| name.trim()).collect();
+    let mut pairs = Vec::new();
+
+    for (raw_source, raw_target) in raw {
+        let Ok(source) = raw_source.parse::<usize>() else {
+            continue;
+        };
+        if source >= trimmed.len() {
+            continue;
+        }
+        let target_name = raw_target.trim();
+        let Some(target) = trimmed.iter().position(|name| *name == target_name) else {
+            continue;
+        };
+        if source == target {
+            continue;
+        }
+        let pair = if source < target {
+            (source, target)
+        } else {
+            (target, source)
+        };
+        if !pairs.contains(&pair) {
+            pairs.push(pair);
+        }
+    }
+
+    pairs
 }
 
 async fn game_page(
@@ -148,6 +258,14 @@ async fn stylesheet() -> Response {
 
 async fn script() -> Response {
     static_asset(SCRIPT, "text/javascript; charset=utf-8")
+}
+
+async fn restrictions_script() -> Response {
+    static_asset(RESTRICTIONS_SCRIPT, "text/javascript; charset=utf-8")
+}
+
+async fn htmx_script() -> Response {
+    static_asset(HTMX_SCRIPT, "text/javascript; charset=utf-8")
 }
 
 async fn not_found() -> impl IntoResponse {
@@ -226,6 +344,16 @@ mod tests {
             .expect("request")
     }
 
+    fn post_game_htmx_request(body: &str) -> Request<Body> {
+        Request::builder()
+            .method(Method::POST)
+            .uri("/partidas")
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header("hx-request", "true")
+            .body(Body::from(body.to_owned()))
+            .expect("request")
+    }
+
     fn get_request(uri: &str) -> Request<Body> {
         Request::builder()
             .uri(uri)
@@ -290,9 +418,7 @@ mod tests {
             )));
             assert!(results_html.contains(&format!("aria-label=\"Copiar enlace de {name}\"")));
         }
-        assert!(
-            results_html.contains("Toca el nombre de una persona para copiar su enlace.")
-        );
+        assert!(results_html.contains("Toca el nombre de una persona para copiar su enlace."));
         assert!(results_html.contains("class=\"rejilla-jugadores\""));
         assert!(results_html.contains("class=\"jugador-fondo\""));
         assert!(results_html.contains("data-wave-count="));
@@ -353,10 +479,7 @@ mod tests {
             .expect("location")
             .to_owned();
 
-        let response = app
-            .oneshot(get_request(&location))
-            .await
-            .expect("response");
+        let response = app.oneshot(get_request(&location)).await.expect("response");
         let html = body_text(response).await;
         assert!(html.contains("data-url=\"https://regalos.example/regalo/"));
     }
@@ -386,6 +509,159 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn home_page_includes_restriction_controls_dialog_and_script() {
+        let app = test_app(None).await;
+
+        let response = app.oneshot(get_request("/")).await.expect("response");
+        assert_eq!(response.status(), StatusCode::OK);
+        let html = body_text(response).await;
+        assert!(html.contains("class=\"boton-restricciones\""));
+        assert!(html.contains("id=\"dialogo-restricciones\""));
+        assert!(html.contains("id=\"restricciones-ocultas\""));
+        assert!(html.contains("src=\"/estaticos/restricciones.js\""));
+        assert!(html.contains("src=\"/estaticos/htmx.min.js\""));
+        assert!(html.contains("hx-post=\"/partidas\""));
+        assert!(html.contains("hx-target=\"#aviso-sorteo\""));
+        assert!(html.contains("id=\"aviso-sorteo\""));
+    }
+
+    #[tokio::test]
+    async fn htmx_requests_swap_only_the_error_banner_and_leave_the_form_alone() {
+        let app = test_app(None).await;
+
+        let response = app
+            .oneshot(post_game_htmx_request(
+                "nombre=Ana&nombre=Beto&nombre=Carla&prohibido_0=Beto&prohibido_0=Carla&prohibido_1=Carla",
+            ))
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::OK);
+        let html = body_text(response).await;
+        assert_eq!(
+            html,
+            "<p class=\"aviso-error\" role=\"alert\">No hay forma de hacer el sorteo con esas restricciones. Quita alguna e inténtalo de nuevo.</p>"
+        );
+    }
+
+    #[tokio::test]
+    async fn htmx_success_returns_a_client_redirect_header() {
+        let app = test_app(None).await;
+
+        let response = app
+            .oneshot(post_game_htmx_request(
+                "nombre=Ana&nombre=Beto&nombre=Carla",
+            ))
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::OK);
+        let redirect = response
+            .headers()
+            .get("hx-redirect")
+            .and_then(|value| value.to_str().ok())
+            .expect("hx-redirect header");
+        assert!(redirect.starts_with("/partida/"));
+        assert!(body_text(response).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn restrictions_are_symmetric_and_never_used_in_either_direction() {
+        let app = test_app(None).await;
+
+        let response = app
+            .clone()
+            .oneshot(post_game_request(
+                "nombre=Ana&nombre=Beto&nombre=Carla&nombre=David&prohibido_0=Beto",
+            ))
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::SEE_OTHER);
+        let location = response
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .expect("location")
+            .to_owned();
+
+        let response = app
+            .clone()
+            .oneshot(get_request(&location))
+            .await
+            .expect("response");
+        let results_html = body_text(response).await;
+        let tokens = extract_tokens(&results_html);
+        let names = ["Ana", "Beto", "Carla", "David"];
+        assert_eq!(tokens.len(), names.len());
+
+        for (index, token) in tokens.iter().enumerate() {
+            let response = app
+                .clone()
+                .oneshot(get_request(&format!("/regalo/{token}")))
+                .await
+                .expect("response");
+            let target = extract_target(&body_text(response).await);
+            let is_forbidden = (names[index] == "Ana" && target == "Beto")
+                || (names[index] == "Beto" && target == "Ana");
+            assert!(!is_forbidden, "forbidden pair was assigned");
+        }
+    }
+
+    #[tokio::test]
+    async fn unknown_restriction_names_return_bad_request_and_keep_names() {
+        let app = test_app(None).await;
+
+        let response = app
+            .clone()
+            .oneshot(post_game_request(
+                "nombre=Ana&nombre=Beto&nombre=Carla&prohibido_0=Desconocida",
+            ))
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let html = body_text(response).await;
+        assert!(html.contains("role=\"alert\""));
+        assert!(html.contains("Hay una restricción con un nombre que no está en el sorteo."));
+        for name in ["Ana", "Beto", "Carla"] {
+            assert!(html.contains(&format!("value=\"{name}\"")));
+        }
+
+        let response = app
+            .oneshot(post_game_request(
+                "nombre=Ana&nombre=Beto&nombre=Carla&prohibido_x=Beto",
+            ))
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert!(
+            body_text(response)
+                .await
+                .contains("Las restricciones del formulario no son válidas.")
+        );
+    }
+
+    #[tokio::test]
+    async fn impossible_restrictions_show_error_and_keep_names_and_restrictions() {
+        let app = test_app(None).await;
+
+        let response = app
+            .oneshot(post_game_request(
+                "nombre=Ana&nombre=Beto&nombre=Carla&prohibido_0=Beto&prohibido_0=Carla&prohibido_1=Carla",
+            ))
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let html = body_text(response).await;
+        assert!(html.contains("role=\"alert\""));
+        assert!(html.contains("No hay forma de hacer el sorteo con esas restricciones."));
+        for name in ["Ana", "Beto", "Carla"] {
+            assert!(html.contains(&format!("value=\"{name}\"")));
+        }
+        assert!(html.contains("name=\"prohibido_0\" value=\"Beto\""));
+        assert!(html.contains("name=\"prohibido_0\" value=\"Carla\""));
+        assert!(html.contains("name=\"prohibido_1\" value=\"Carla\""));
+        assert!(html.contains("Evita a Beto, Carla"));
+    }
+
+    #[tokio::test]
     async fn unknown_game_and_token_return_not_found_page() {
         let app = test_app(None).await;
 
@@ -412,7 +688,11 @@ mod tests {
             "/partida/00000000-0000-4000-8000-000000000000",
             "/regalo/00000000-0000-4000-8000-000000000000",
         ] {
-            let response = app.clone().oneshot(get_request(uri)).await.expect("response");
+            let response = app
+                .clone()
+                .oneshot(get_request(uri))
+                .await
+                .expect("response");
             assert_eq!(response.status(), StatusCode::NOT_FOUND);
         }
     }
@@ -446,7 +726,29 @@ mod tests {
         );
 
         let response = app
+            .clone()
             .oneshot(get_request("/estaticos/app.js"))
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CONTENT_TYPE),
+            Some(&HeaderValue::from_static("text/javascript; charset=utf-8"))
+        );
+
+        let response = app
+            .clone()
+            .oneshot(get_request("/estaticos/restricciones.js"))
+            .await
+            .expect("response");
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(header::CONTENT_TYPE),
+            Some(&HeaderValue::from_static("text/javascript; charset=utf-8"))
+        );
+
+        let response = app
+            .oneshot(get_request("/estaticos/htmx.min.js"))
             .await
             .expect("response");
         assert_eq!(response.status(), StatusCode::OK);

@@ -7,5 +7,5 @@ mod waves;
 
 pub use error::{error_page, not_found_page};
 pub use gift::{gift_page, GiftView};
-pub use home::{home_page, HomeView};
+pub use home::{error_banner, home_page, HomeView};
 pub use results::{results_page, PlayerLinkView};

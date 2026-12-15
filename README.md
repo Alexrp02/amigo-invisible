@@ -1,6 +1,6 @@
 # Amigo invisible
 
-A small Secret Santa web app. Enter the players, draw the pairs, and share one private link per player. Built with Axum, Maud, SQLite, and a small vanilla JavaScript file for the reactive inputs and copy buttons.
+A small Secret Santa web app. Enter the players, draw the pairs, and share one private link per player. Built with Axum, Maud, SQLite, small vanilla JavaScript files for the reactive inputs, restriction dialog, and copy buttons, and a vendored HTMX build for in-place error updates.
 
 ## Run
 
@@ -46,10 +46,11 @@ Runtime configuration:
 
 ## How it works
 
-- `POST /partidas` validates the names, draws the pairs, stores the game and the player tokens in SQLite, and redirects to the results page.
+- `POST /partidas` validates the names and any optional forbidden pairs, draws the pairs, stores the game and the player tokens in SQLite, and redirects to the results page.
+- Every player field on the home page has a restriction button that opens a dialog with the other currently named players. Restrictions are symmetric: selecting Beto under Ana means neither Ana nor Beto can be assigned to the other. The dialog is a progressive enhancement over hidden form fields named `prohibido_<player-index>` whose values are the forbidden player names. The server validates every restriction name against the submitted player list (rejecting unknown names, self-restrictions, and malformed indices), and restrictions are only used for the draw: they are not stored in SQLite. If the restrictions make a valid draw impossible, a request without the `HX-Request` header re-renders the home page with a 400 status while keeping the names and restrictions so they can be adjusted. HTMX requests receive only the error banner fragment with a 200 status, swapped into the message area above the form while the inputs and dialog state stay untouched; successful HTMX requests return an `HX-Redirect` header to the results page.
 - `GET /partida/{game_id}` shows every player as a square tile in a responsive grid. Each tile has a flowing wavy outline derived from the player's token, so it looks the same on every visit. The initial outline is rendered on the server so the first paint is already correct; the browser script only animates it. The motion pauses for tiles outside the viewport and stays still under `prefers-reduced-motion`. Names are clamped to two lines with an ellipsis when they overflow; the full name stays in the tooltip and the button's accessible label. Clicking a tile copies that player's link and confirms it on the tile; if copying fails, the tile shows the link selected so it can be copied by hand. The game id is a random UUID and acts as the organizer's secret, so this page is only for the person who created the draw.
 - `GET /regalo/{token}` shows that player who they are gifting. Tokens are random UUIDs and the link can be opened again at any time.
-- The draw places players on a single random cycle, so nobody gifts themselves and, with three or more players, no two players gift each other.
+- The draw places players on a single random cycle that avoids every forbidden pair in both directions, so nobody gifts themselves and, with three or more players, no two players gift each other.
 
 ## License
 
