@@ -50,3 +50,7 @@ Runtime configuration:
 - `GET /partida/{game_id}` shows every player as a square tile in a responsive grid. Each tile has a flowing wavy outline derived from the player's token, so it looks the same on every visit. The initial outline is rendered on the server so the first paint is already correct; the browser script only animates it. The motion pauses for tiles outside the viewport and stays still under `prefers-reduced-motion`. Names are clamped to two lines with an ellipsis when they overflow; the full name stays in the tooltip and the button's accessible label. Clicking a tile copies that player's link and confirms it on the tile; if copying fails, the tile shows the link selected so it can be copied by hand. The game id is a random UUID and acts as the organizer's secret, so this page is only for the person who created the draw.
 - `GET /regalo/{token}` shows that player who they are gifting. Tokens are random UUIDs and the link can be opened again at any time.
 - The draw places players on a single random cycle, so nobody gifts themselves and, with three or more players, no two players gift each other.
+
+## License
+
+Released under the [MIT License](LICENSE). You may use, modify, and distribute the code, including commercially, as long as the copyright and permission notice are included in copies or substantial portions of the software.
