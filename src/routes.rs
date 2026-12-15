@@ -143,11 +143,12 @@ fn htmx_requested(headers: &HeaderMap) -> bool {
 }
 
 fn error_response(is_htmx: bool, view: HomeView, message: &str) -> Response {
-    if is_htmx {
-        (StatusCode::OK, ui::error_banner(message)).into_response()
+    let body = if is_htmx {
+        ui::error_banner(message)
     } else {
-        (StatusCode::BAD_REQUEST, ui::home_page(&view)).into_response()
-    }
+        ui::home_page(&view)
+    };
+    (StatusCode::BAD_REQUEST, body).into_response()
 }
 
 fn htmx_redirect(location: &str) -> Response {
@@ -520,6 +521,8 @@ mod tests {
         assert!(html.contains("id=\"restricciones-ocultas\""));
         assert!(html.contains("src=\"/estaticos/restricciones.js\""));
         assert!(html.contains("src=\"/estaticos/htmx.min.js\""));
+        assert!(html.contains("name=\"htmx-config\""));
+        assert!(html.contains("&quot;code&quot;:&quot;400&quot;,&quot;swap&quot;:true"));
         assert!(html.contains("hx-post=\"/partidas\""));
         assert!(html.contains("hx-target=\"#aviso-sorteo\""));
         assert!(html.contains("id=\"aviso-sorteo\""));
@@ -535,7 +538,7 @@ mod tests {
             ))
             .await
             .expect("response");
-        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         let html = body_text(response).await;
         assert_eq!(
             html,
