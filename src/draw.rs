@@ -126,6 +126,7 @@ fn search_cycle(
     path: &mut Vec<usize>,
     steps: &mut u32,
 ) -> bool {
+    // shortcut: a solvable but sparse restriction graph can exhaust this budget and read as Impossible; fine for <=30 hand-entered restrictions, replace with a retry or a proper cycle finder if input ever grows
     const MAX_SEARCH_STEPS: u32 = 50_000;
 
     let count = allowed.len();
