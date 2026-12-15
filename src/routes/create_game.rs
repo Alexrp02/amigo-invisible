@@ -20,56 +20,34 @@ pub(super) async fn create_game(
 
     let form = match parse_create_game_form(&body) {
         Ok(form) => form,
-        Err(_) => {
-            let message = "No pudimos leer el formulario. Inténtalo de nuevo.";
-            if is_htmx {
-                return banner_error(message);
-            }
-            let view = HomeView::initial_with_error(message);
-            return page_error(&view);
-        }
+        Err(_) => return unreadable_form(is_htmx),
     };
 
     let names = match validate_names(&form.nombres) {
         Ok(names) => names,
         Err(error) => {
-            let message = error.message();
-            if is_htmx {
-                return banner_error(message);
-            }
-            let restrictions = lenient_restrictions(&form.nombres, &form.restricciones);
-            let view =
-                HomeView::after_error_with_restrictions(&form.nombres, restrictions, message);
-            return page_error(&view);
+            let preserved = lenient_restrictions(&form.nombres, &form.restricciones);
+            return rejected_form(&form, preserved, error.message(), is_htmx);
         }
     };
 
     let restrictions = match validate_restrictions(&names, &form.restricciones) {
         Ok(restrictions) => restrictions,
         Err(error) => {
-            let message = error.message();
-            if is_htmx {
-                return banner_error(message);
-            }
             let preserved = lenient_restrictions(&form.nombres, &form.restricciones);
-            let view = HomeView::after_error_with_restrictions(&form.nombres, preserved, message);
-            return page_error(&view);
+            return rejected_form(&form, preserved, error.message(), is_htmx);
         }
     };
 
     let assignments = match draw::draw(&names, &restrictions) {
         Ok(assignments) => assignments,
         Err(error) => {
-            let message = error.message();
-            if is_htmx {
-                return banner_error(message);
-            }
-            let view = HomeView::after_error_with_restrictions(
-                &form.nombres,
+            return rejected_form(
+                &form,
                 restrictions.as_slice().to_vec(),
-                message,
+                error.message(),
+                is_htmx,
             );
-            return page_error(&view);
         }
     };
 
@@ -99,6 +77,27 @@ pub(super) async fn create_game(
 struct RawCreateGameForm {
     nombres: Vec<String>,
     restricciones: Vec<(String, String)>,
+}
+
+fn rejected_form(
+    form: &RawCreateGameForm,
+    preserved: Vec<(usize, usize)>,
+    message: &'static str,
+    is_htmx: bool,
+) -> Response {
+    if is_htmx {
+        return banner_error(message);
+    }
+    let view = HomeView::after_error_with_restrictions(&form.nombres, preserved, message);
+    page_error(&view)
+}
+
+fn unreadable_form(is_htmx: bool) -> Response {
+    let message = "No pudimos leer el formulario. Inténtalo de nuevo.";
+    if is_htmx {
+        return banner_error(message);
+    }
+    page_error(&HomeView::initial_with_error(message))
 }
 
 fn htmx_requested(headers: &HeaderMap) -> bool {
