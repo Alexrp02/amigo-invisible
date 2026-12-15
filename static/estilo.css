@@ -305,22 +305,21 @@ input[type="text"]:hover {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
   width: 100%;
   min-height: 8rem;
   aspect-ratio: 1 / 1;
-  padding: 1.5rem clamp(1.15rem, 4vw, 1.5rem);
+  padding: 1.25rem clamp(1rem, 4vw, 1.5rem);
   border: 0;
   background: transparent;
-  text-align: left;
+  text-align: center;
 }
 
 .jugador-celda.esta-abierta .jugador {
   flex: 0 0 auto;
-  width: auto;
-  min-width: 9.5rem;
+  width: 9.5rem;
   align-self: flex-start;
 }
 
@@ -353,6 +352,12 @@ input[type="text"]:hover {
 }
 
 .jugador-nombre {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  max-width: 100%;
+  overflow: hidden;
   font-family: var(--serif);
   font-size: 1.4rem;
   font-weight: 600;

@@ -285,7 +285,9 @@ mod tests {
 
         let names = ["Ana", "Beto", "Carla"];
         for name in names {
-            assert!(results_html.contains(&format!("class=\"jugador-nombre\">{name}</span>")));
+            assert!(results_html.contains(&format!(
+                "class=\"jugador-nombre\" title=\"{name}\">{name}</span>"
+            )));
             assert!(results_html.contains(&format!("aria-label=\"Copiar enlace de {name}\"")));
         }
         assert!(

@@ -57,7 +57,7 @@ pub fn results_page(links: &[PlayerLinkView]) -> Html {
                                     {
                                         path d=(wave.path(0.0)) {}
                                     }
-                                    span class="jugador-nombre" { (link.player_name) }
+                                    span class="jugador-nombre" title=(link.player_name) { (link.player_name) }
                                     span class="jugador-indicador" aria-hidden="true" {
                                         "Copiar enlace"
                                     }
