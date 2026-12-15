@@ -74,43 +74,54 @@ async fn create_game(State(state): State<AppState>, headers: HeaderMap, body: By
         Ok(form) => form,
         Err(_) => {
             let message = "No pudimos leer el formulario. Inténtalo de nuevo.";
+            if is_htmx {
+                return banner_error(message);
+            }
             let view = HomeView::initial_with_error(message);
-            return error_response(is_htmx, view, message);
+            return page_error(&view);
         }
     };
 
     let names = match validate_names(&form.nombres) {
         Ok(names) => names,
         Err(error) => {
+            let message = error.message();
+            if is_htmx {
+                return banner_error(message);
+            }
             let restrictions = lenient_restrictions(&form.nombres, &form.restricciones);
-            let view = HomeView::after_error_with_restrictions(
-                &form.nombres,
-                restrictions,
-                error.message(),
-            );
-            return error_response(is_htmx, view, error.message());
+            let view =
+                HomeView::after_error_with_restrictions(&form.nombres, restrictions, message);
+            return page_error(&view);
         }
     };
 
     let restrictions = match validate_restrictions(&names, &form.restricciones) {
         Ok(restrictions) => restrictions,
         Err(error) => {
+            let message = error.message();
+            if is_htmx {
+                return banner_error(message);
+            }
             let preserved = lenient_restrictions(&form.nombres, &form.restricciones);
-            let view =
-                HomeView::after_error_with_restrictions(&form.nombres, preserved, error.message());
-            return error_response(is_htmx, view, error.message());
+            let view = HomeView::after_error_with_restrictions(&form.nombres, preserved, message);
+            return page_error(&view);
         }
     };
 
     let assignments = match draw::draw(&names, &restrictions) {
         Ok(assignments) => assignments,
         Err(error) => {
+            let message = error.message();
+            if is_htmx {
+                return banner_error(message);
+            }
             let view = HomeView::after_error_with_restrictions(
                 &form.nombres,
                 restrictions.as_slice().to_vec(),
-                error.message(),
+                message,
             );
-            return error_response(is_htmx, view, error.message());
+            return page_error(&view);
         }
     };
 
@@ -142,13 +153,12 @@ fn htmx_requested(headers: &HeaderMap) -> bool {
         .is_some_and(|value| value.eq_ignore_ascii_case("true"))
 }
 
-fn error_response(is_htmx: bool, view: HomeView, message: &str) -> Response {
-    let body = if is_htmx {
-        ui::error_banner(message)
-    } else {
-        ui::home_page(&view)
-    };
-    (StatusCode::BAD_REQUEST, body).into_response()
+fn banner_error(message: &str) -> Response {
+    (StatusCode::BAD_REQUEST, ui::error_banner(message)).into_response()
+}
+
+fn page_error(view: &HomeView) -> Response {
+    (StatusCode::BAD_REQUEST, ui::home_page(view)).into_response()
 }
 
 fn htmx_redirect(location: &str) -> Response {
