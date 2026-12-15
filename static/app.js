@@ -188,9 +188,6 @@ function setupPlayerTiles() {
       if (indicator instanceof HTMLElement) {
         indicator.textContent = "Copiado";
       }
-      if (status !== null) {
-        status.textContent = `Enlace de ${name} copiado al portapapeles.`;
-      }
       resetTimer = window.setTimeout(clearActiveTile, 2500);
     });
   });
