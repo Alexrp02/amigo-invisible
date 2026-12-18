@@ -17,17 +17,18 @@ pub(super) async fn create_game(
     body: Bytes,
 ) -> Response {
     let is_htmx = htmx_requested(&headers);
+    let base_url = state.public_base_url(&headers);
 
     let form = match parse_create_game_form(&body) {
         Ok(form) => form,
-        Err(_) => return unreadable_form(is_htmx),
+        Err(_) => return unreadable_form(is_htmx, &base_url),
     };
 
     let names = match validate_names(&form.nombres) {
         Ok(names) => names,
         Err(error) => {
             let preserved = lenient_restrictions(&form.nombres, &form.restricciones);
-            return rejected_form(&form, preserved, error.message(), is_htmx);
+            return rejected_form(&form, preserved, error.message(), is_htmx, &base_url);
         }
     };
 
@@ -35,7 +36,7 @@ pub(super) async fn create_game(
         Ok(restrictions) => restrictions,
         Err(error) => {
             let preserved = lenient_restrictions(&form.nombres, &form.restricciones);
-            return rejected_form(&form, preserved, error.message(), is_htmx);
+            return rejected_form(&form, preserved, error.message(), is_htmx, &base_url);
         }
     };
 
@@ -47,6 +48,7 @@ pub(super) async fn create_game(
                 restrictions.as_slice().to_vec(),
                 error.message(),
                 is_htmx,
+                &base_url,
             );
         }
     };
@@ -84,20 +86,21 @@ fn rejected_form(
     preserved: Vec<(usize, usize)>,
     message: &'static str,
     is_htmx: bool,
+    base_url: &str,
 ) -> Response {
     if is_htmx {
         return banner_error(message);
     }
     let view = HomeView::after_error_with_restrictions(&form.nombres, preserved, message);
-    page_error(&view)
+    page_error(&view, base_url)
 }
 
-fn unreadable_form(is_htmx: bool) -> Response {
+fn unreadable_form(is_htmx: bool, base_url: &str) -> Response {
     let message = "No pudimos leer el formulario. Inténtalo de nuevo.";
     if is_htmx {
         return banner_error(message);
     }
-    page_error(&HomeView::initial_with_error(message))
+    page_error(&HomeView::initial_with_error(message), base_url)
 }
 
 fn htmx_requested(headers: &HeaderMap) -> bool {
@@ -109,8 +112,8 @@ fn banner_error(message: &str) -> Response {
     (StatusCode::BAD_REQUEST, ui::error_banner(message)).into_response()
 }
 
-fn page_error(view: &HomeView) -> Response {
-    (StatusCode::BAD_REQUEST, ui::home_page(view)).into_response()
+fn page_error(view: &HomeView, base_url: &str) -> Response {
+    (StatusCode::BAD_REQUEST, ui::home_page(view, base_url)).into_response()
 }
 
 fn htmx_redirect(location: &str) -> Response {

@@ -5,6 +5,7 @@ use crate::ui::layout::page;
 pub fn not_found_page() -> Html {
     page(
         "Enlace no encontrado · Amigo invisible",
+        html! {},
         html! {
             section class="error" {
                 h1 { "No encontramos este enlace" }
@@ -22,6 +23,7 @@ pub fn not_found_page() -> Html {
 pub fn error_page() -> Html {
     page(
         "Algo salió mal · Amigo invisible",
+        html! {},
         html! {
             section class="error" {
                 h1 { "Algo salió mal" }

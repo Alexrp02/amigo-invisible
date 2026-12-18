@@ -3,6 +3,7 @@ mod game_page;
 mod gift_page;
 mod home;
 mod shared;
+mod sitemap;
 mod static_assets;
 
 #[cfg(test)]
@@ -45,6 +46,8 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/", get(home::home))
         .route("/robots.txt", get(static_assets::robots_txt))
+        .route("/favicon.ico", get(static_assets::favicon))
+        .route("/sitemap.xml", get(sitemap::sitemap))
         .route("/partidas", post(create_game::create_game))
         .route("/partida/{game_id}", get(game_page::game_page))
         .route("/regalo/{token}", get(gift_page::gift_page))

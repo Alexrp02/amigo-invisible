@@ -127,9 +127,21 @@ pub fn error_banner(message: &str) -> Html {
     }
 }
 
-pub fn home_page(view: &HomeView) -> Html {
+pub fn home_page(view: &HomeView, base_url: &str) -> Html {
+    let canonical_url = format!("{base_url}/");
+    let structured_data = serde_json::json!({
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Sorteo amigo invisible",
+        "url": canonical_url.as_str(),
+    });
+    let extra_head = html! {
+        link rel="canonical" href=(canonical_url);
+        script type="application/ld+json" { (structured_data) }
+    };
     page(
         "Amigo invisible",
+        extra_head,
         html! {
             section class="portada" {
                 h1 { "¿Quién regala a quién?" }

@@ -6,10 +6,11 @@ license = "MIT"
 
 [dependencies]
 axum = "0.8"
-maud = { version = "0.28", features = ["axum"] }
+maud = { version = "0.28", features = ["axum", "json"] }
 rand = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_html_form = "0.4"
+serde_json = "1"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "macros"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
 uuid = { version = "1", features = ["v4"] }

@@ -10,6 +10,7 @@ pub struct GiftView {
 pub fn gift_page(view: &GiftView) -> Html {
     page(
         "Tu amigo invisible",
+        html! {},
         html! {
             section class="revelacion" {
                 p class="saludo" { "Hola, " (view.player_name) }

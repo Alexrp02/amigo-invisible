@@ -13,6 +13,7 @@ pub struct PlayerLinkView {
 pub fn results_page(links: &[PlayerLinkView]) -> Html {
     page(
         "Enlaces del sorteo · Amigo invisible",
+        html! {},
         html! {
             section class="resultado" {
                 h1 { "Sorteo hecho" }

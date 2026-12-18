@@ -17,6 +17,7 @@ dependencies = [
  "rand",
  "serde",
  "serde_html_form",
+ "serde_json",
  "sqlx",
  "tokio",
  "tower",
@@ -754,6 +755,8 @@ dependencies = [
  "http",
  "itoa",
  "maud_macros",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

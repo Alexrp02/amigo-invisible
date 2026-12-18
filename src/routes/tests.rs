@@ -464,3 +464,55 @@ async fn robots_txt_disallows_crawling_private_pages() {
     assert!(body.contains("Disallow: /partida/"));
     assert!(body.contains("Disallow: /regalo/"));
 }
+
+#[tokio::test]
+async fn home_page_declares_canonical_structured_data_and_favicon() {
+    let app = test_app(Some("https://regalos.example".to_owned())).await;
+
+    let response = app.oneshot(get_request("/")).await.expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let html = body_text(response).await;
+    assert!(html.contains("rel=\"icon\" href=\"/favicon.ico\""));
+    assert!(html.contains("rel=\"canonical\" href=\"https://regalos.example/\""));
+    assert!(html.contains("type=\"application/ld+json\""));
+    assert!(html.contains("\"@type\":\"WebSite\""));
+    assert!(html.contains("\"url\":\"https://regalos.example/\""));
+}
+
+#[tokio::test]
+async fn sitemap_lists_only_the_public_home_page() {
+    let app = test_app(Some("https://regalos.example".to_owned())).await;
+
+    let response = app
+        .oneshot(get_request("/sitemap.xml"))
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get(header::CONTENT_TYPE),
+        Some(&HeaderValue::from_static("application/xml; charset=utf-8"))
+    );
+    let body = body_text(response).await;
+    assert!(body.contains("<loc>https://regalos.example/</loc>"));
+    assert!(!body.contains("/partida/"));
+    assert!(!body.contains("/regalo/"));
+}
+
+#[tokio::test]
+async fn favicon_is_served_as_an_icon() {
+    let app = test_app(None).await;
+
+    let response = app
+        .oneshot(get_request("/favicon.ico"))
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers().get(header::CONTENT_TYPE),
+        Some(&HeaderValue::from_static("image/x-icon"))
+    );
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    assert!(bytes.starts_with(&[0, 0, 1, 0]));
+}
